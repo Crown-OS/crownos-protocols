@@ -44,7 +44,7 @@
     only be done by creating a new major version of the extension.
   </description>
 
-  <interface name="crownos_agent_cursor_manager_v1" version="1">
+  <interface name="crownos_agent_cursor_manager_v1" version="2">
     <description summary="factory for agent cursors"/>
 
     <enum name="error">
@@ -52,6 +52,8 @@
              summary="the name is empty, longer than 32 bytes or contains a control character"/>
       <entry name="too_many" value="1" summary="the compositor's limit on agent cursors is reached"/>
     </enum>
+
+    <!-- Version 2 additions -->
 
     <request name="destroy" type="destructor">
       <description summary="destroy the manager">
@@ -70,9 +72,21 @@
       <arg name="name" type="string"/>
       <arg name="color" type="uint" summary="0xRRGGBB"/>
     </request>
+
+    <request name="create_cursor_in" since="2">
+      <description summary="create an agent cursor in one agent workspace">
+        As create_cursor, but the cursor works only in the agent workspace
+        with this identifier from crownos_agent_workspace_v1.ready. The
+        name and the colour are the ones of that agent workspace. The
+        workspace must belong to the same client, or the compositor sends
+        revoked with reason refused.
+      </description>
+      <arg name="id" type="new_id" interface="crownos_agent_cursor_v1"/>
+      <arg name="workspace" type="string"/>
+    </request>
   </interface>
 
-  <interface name="crownos_agent_cursor_v1" version="1">
+  <interface name="crownos_agent_cursor_v1" version="2">
     <description summary="one agent's cursor, pointer and keyboard">
       Events are grouped into frames as on crownos_input_injector_v1: every
       input request adds to the pending frame and frame applies them in
@@ -107,6 +121,7 @@
       <entry name="all_agents" value="1" summary="the user revoked every agent"/>
       <entry name="locked" value="2" summary="the session locked"/>
       <entry name="refused" value="3" summary="the compositor would not create the seat"/>
+      <entry name="paused" value="4" since="2" summary="the user took over the agent workspace"/>
     </enum>
 
     <request name="destroy" type="destructor">

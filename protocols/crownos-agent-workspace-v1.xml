@@ -1,0 +1,225 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<protocol name="crownos_agent_workspace_v1">
+  <copyright>
+    Copyright © 2026 CrownOS
+
+    Permission is hereby granted, free of charge, to any person obtaining a
+    copy of this software and associated documentation files (the "Software"),
+    to deal in the Software without restriction, including without limitation
+    the rights to use, copy, modify, merge, publish, distribute, sublicense,
+    and/or sell copies of the Software, and to permit persons to whom the
+    Software is furnished to do so, subject to the following conditions:
+
+    The above copyright notice and this permission notice (including the next
+    paragraph) shall be included in all copies or substantial portions of the
+    Software.
+
+    THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+    IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+    FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.  IN NO EVENT SHALL
+    THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+    LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+    FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+    DEALINGS IN THE SOFTWARE.
+  </copyright>
+
+  <description summary="a workspace of each agent's own, and the user's takeover">
+    An agent that opens its apps on the user's workspace takes the screen away
+    from the user. This protocol gives each agent a workspace of its own. The
+    apps the agent launches open there and its cursor works only there. The
+    user does not see it until they open it from Space Control. Then the
+    workspace shows an edge glow in the agent's colour and a Takeover button.
+    Takeover pauses the agent and gives its windows to the user. The user can
+    later resume the agent or stop it.
+
+    The crownos_agent_workspace_manager_v1 global is for the agent daemon.
+    The crownos_agent_workspace_control_v1 global is for the shell (the bar),
+    which shows the agent workspaces and lets the user watch, resume or stop
+    them. The compositor decides who can bind each global.
+
+    Warning! The protocol described in this file is currently in the testing
+    phase. Backward compatible changes may be added together with the
+    corresponding interface version bump. Backward incompatible changes can
+    only be done by creating a new major version of the extension.
+  </description>
+
+  <interface name="crownos_agent_workspace_manager_v1" version="1">
+    <description summary="factory for agent workspaces"/>
+
+    <enum name="error">
+      <entry name="invalid_text" value="0"
+             summary="the agent or task is empty, longer than 32 bytes or contains a control character"/>
+    </enum>
+
+    <request name="destroy" type="destructor">
+      <description summary="destroy the manager">
+        Agent workspaces created through it live on until destroyed individually.
+      </description>
+    </request>
+
+    <request name="create">
+      <description summary="create a workspace for one agent">
+        Creates a workspace for the agent called agent, tagged with task, a
+        short name of what the agent does. pid is the agent's own process
+        (for example the coding agent that runs the agent daemon's tool
+        server), so the shell can match the workspace to it. The compositor gives the agent a
+        colour that no other agent workspace has. It answers with ready, or
+        with closed when it cannot make the workspace (for example, when the
+        limit on agent workspaces is reached).
+      </description>
+      <arg name="id" type="new_id" interface="crownos_agent_workspace_v1"/>
+      <arg name="agent" type="string"/>
+      <arg name="task" type="string"/>
+      <arg name="pid" type="uint" summary="the process id of the agent, 0 if unknown"/>
+    </request>
+  </interface>
+
+  <interface name="crownos_agent_workspace_v1" version="1">
+    <description summary="one agent's workspace">
+      The workspace is a screen of its own with the size and scale of the
+      user's monitor. A program started with the environment variable
+      WORKSPACE set to the identifier from ready opens its windows there.
+    </description>
+
+    <request name="destroy" type="destructor">
+      <description summary="the agent leaves">
+        The workspace stays with its windows as if finish was sent, and the
+        user can take it over or close it. A paused workspace becomes the
+        user's.
+      </description>
+    </request>
+
+    <request name="set_task">
+      <description summary="change the task tag">
+        The tag shown for this workspace, in the same limits as create.
+      </description>
+      <arg name="task" type="string"/>
+    </request>
+
+    <request name="acting_on">
+      <description summary="the agent acts on a window">
+        Tells the compositor that the agent acts on the window with this
+        ext_foreign_toplevel identifier. When the window is on a screen of the
+        user, that screen glows in the agent's colour for a short time.
+        Send it for each action, also for actions that do not go through the
+        compositor, such as accessibility or browser actions.
+      </description>
+      <arg name="window" type="string"/>
+    </request>
+
+    <request name="finish">
+      <description summary="the agent completed its task">
+        The workspace stays as it is with its windows. Its glow stops moving
+        until the agent sends set_task again.
+      </description>
+    </request>
+
+    <event name="ready">
+      <description summary="the workspace exists">
+        identifier is the value for the WORKSPACE environment variable and the
+        workspace identifier in crownos_window_control_v1. color is the
+        agent's colour as 0xRRGGBB.
+      </description>
+      <arg name="identifier" type="string"/>
+      <arg name="color" type="uint" summary="0xRRGGBB"/>
+    </event>
+
+    <event name="watched">
+      <description summary="the user looks or stops looking">
+        Sent when the user opens the workspace on a screen, and when they
+        leave it.
+      </description>
+      <arg name="watched" type="uint" summary="1 when the user looks, else 0"/>
+    </event>
+
+    <event name="paused">
+      <description summary="the user took over">
+        The user clicked Takeover. The agent's cursors are revoked and its
+        windows belong to the user until resumed. The agent must stop all of
+        its work, not only its input, until resumed or stopped.
+      </description>
+    </event>
+
+    <event name="resumed">
+      <description summary="the user handed the workspace back">
+        The windows are on the agent workspace again with the same
+        identifier. The agent can create new cursors and continue.
+      </description>
+    </event>
+
+    <event name="stopped">
+      <description summary="the user stopped the task">
+        The windows stay with the user. The object is inert and the client
+        should destroy it.
+      </description>
+    </event>
+
+    <event name="closed">
+      <description summary="the workspace is gone">
+        The user closed the workspace, or the compositor could not create it.
+        The object is inert and the client should destroy it.
+      </description>
+    </event>
+  </interface>
+
+  <interface name="crownos_agent_workspace_control_v1" version="1">
+    <description summary="the user's side of the agent workspaces">
+      When bound, the compositor sends agent_workspace for each agent
+      workspace, then done. After that it sends agent_workspace for each
+      change and removed for each workspace that goes away, each time
+      followed by done.
+    </description>
+
+    <enum name="state">
+      <entry name="working" value="0" summary="the agent works in it"/>
+      <entry name="finished" value="1" summary="the agent completed or left; the windows stay"/>
+      <entry name="paused" value="2" summary="the user took over and can resume or stop"/>
+    </enum>
+
+    <request name="destroy" type="destructor">
+      <description summary="destroy the control object"/>
+    </request>
+
+    <request name="watch">
+      <description summary="open the agent workspace on the focused screen">
+        For a paused workspace, switches to the user's workspace that holds
+        its windows.
+      </description>
+      <arg name="identifier" type="string"/>
+    </request>
+
+    <request name="take_over">
+      <description summary="take over and pause the agent"/>
+      <arg name="identifier" type="string"/>
+    </request>
+
+    <request name="resume">
+      <description summary="hand a paused workspace back to its agent"/>
+      <arg name="identifier" type="string"/>
+    </request>
+
+    <request name="stop">
+      <description summary="stop the agent's task; the windows stay with the user"/>
+      <arg name="identifier" type="string"/>
+    </request>
+
+    <event name="agent_workspace">
+      <description summary="an agent workspace was added or changed"/>
+      <arg name="identifier" type="string"/>
+      <arg name="agent" type="string"/>
+      <arg name="task" type="string"/>
+      <arg name="color" type="uint" summary="0xRRGGBB"/>
+      <arg name="state" type="uint" enum="state"/>
+      <arg name="pid" type="uint" summary="the agent's process id from create, 0 if unknown"/>
+    </event>
+
+    <event name="removed">
+      <description summary="an agent workspace is gone"/>
+      <arg name="identifier" type="string"/>
+    </event>
+
+    <event name="done">
+      <description summary="the end of a group of changes"/>
+    </event>
+  </interface>
+</protocol>
