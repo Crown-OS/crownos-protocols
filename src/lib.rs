@@ -13,6 +13,7 @@ mod generate;
 
 pub mod agent_access;
 pub mod agent_cursor;
+pub mod agent_workspace;
 pub mod app_icons;
 pub mod background_effects;
 pub mod capture_privacy;
