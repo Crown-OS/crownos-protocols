@@ -513,8 +513,8 @@ mod client_tests {
         use wayland_client::Proxy as _;
 
         let manager = CrownosContextManagerV1::interface();
-        assert_eq!(manager.version, 2);
-        assert_eq!(CrownosContextWindowV1::interface().version, 2);
+        assert_eq!(manager.version, 3);
+        assert_eq!(CrownosContextWindowV1::interface().version, 3);
         let event_names: Vec<_> = manager.events.iter().map(|event| event.name).collect();
         assert_eq!(
             event_names,
@@ -527,7 +527,10 @@ mod client_tests {
                 "paused",
                 "done",
                 "scope",
-                "revoked"
+                "revoked",
+                "interaction",
+                "injected_activity",
+                "task"
             ]
         );
         assert_eq!(crownos_context_manager_v1::EVT_SCOPE_SINCE, 2);
@@ -539,6 +542,39 @@ mod client_tests {
         assert_eq!(Scope::Pause.bits(), 16);
         assert_eq!(crownos_context_manager_v1::PauseOrigin::Client as u32, 3);
         assert_eq!(RevokeReason::Expired as u32, 1);
+    }
+
+    /// The version 3 events come after every version 2 event and carry the
+    /// same counts as `input_activity` for injected input.
+    #[test]
+    fn the_context_version_3_events_take_new_opcodes() {
+        use crate::context::v1::client::crownos_context_manager_v1::{
+            self, CrownosContextManagerV1, InteractionKind, InteractionOrigin, TaskState,
+        };
+        use wayland_client::Proxy as _;
+
+        let manager = CrownosContextManagerV1::interface();
+        let signature_of = |name: &str| {
+            manager
+                .events
+                .iter()
+                .find(|event| event.name == name)
+                .map(|event| event.signature.len())
+        };
+        assert_eq!(
+            signature_of("injected_activity"),
+            signature_of("input_activity")
+        );
+        assert_eq!(signature_of("interaction"), Some(3));
+        assert_eq!(signature_of("task"), Some(3));
+        assert_eq!(crownos_context_manager_v1::EVT_INTERACTION_SINCE, 3);
+        assert_eq!(crownos_context_manager_v1::EVT_INJECTED_ACTIVITY_SINCE, 3);
+        assert_eq!(crownos_context_manager_v1::EVT_TASK_SINCE, 3);
+        assert_eq!(InteractionKind::WorkspaceSwitched as u32, 0);
+        assert_eq!(InteractionKind::FocusChanged as u32, 10);
+        assert_eq!(InteractionOrigin::User as u32, 0);
+        assert_eq!(InteractionOrigin::Client as u32, 4);
+        assert_eq!(TaskState::TakenOver as u32, 2);
     }
 
     /// Frames and releases each get their own timeline, so neither party
