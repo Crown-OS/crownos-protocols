@@ -40,6 +40,13 @@
     if that client has the engine scope, so a version 1 client sees the
     protocol as it was.
 
+    Version 3 tells who caused what the client sees. The interaction event
+    names what the user, an agent or a client did through the compositor,
+    and comes just before each focus event that a change sends. Input from
+    crownos_input_injector_v1 is counted in injected_activity, not in
+    input_activity. A client of version 2 or lower sees the protocol as it
+    was.
+
     The compositor names a client by the program of the process that
     connected, and reads it only when the client connects. A process that
     turned off PR_SET_DUMPABLE cannot be read and gets no scope. A daemon
@@ -65,11 +72,14 @@
     only be done by creating a new major version of the extension.
   </description>
 
-  <interface name="crownos_context_manager_v1" version="2">
+  <interface name="crownos_context_manager_v1" version="3">
     <description summary="the stream of context">
       On bind the compositor describes every mapped window, then sends focus
       and session, and keeps the client current from then on. From version
       2 the compositor sends the scope event before all other events.
+
+      From version 3 the window objects are at version 3 too. They have no
+      new requests or events.
     </description>
 
     <enum name="session_state">
@@ -104,7 +114,9 @@
     <request name="set_paused">
       <description summary="pause or resume observation">
         While paused the compositor sends no window, focus, activity or
-        selection events and fails every capture the engine holds.
+        selection events and fails every capture the engine holds. From
+        version 3 it also sends no interaction, injected_activity or task
+        events.
 
         A client with the engine scope pauses observation for all clients,
         and every client gets the paused event with origin engine. A client
@@ -125,11 +137,24 @@
     </event>
 
     <event name="focus">
+      <description summary="the window with keyboard focus changed">
+        From version 3 the compositor sends an interaction event of kind
+        focus_changed just before each focus event that a change of focus
+        sends. Its detail tells how focus moved and its origin who moved it.
+        The focus event of the initial description, and the one after a
+        resume, has no interaction event before it.
+      </description>
       <arg name="window" type="object" interface="crownos_context_window_v1" allow-null="true"/>
       <arg name="time_ms" type="uint" summary="CLOCK_MONOTONIC milliseconds"/>
     </event>
 
     <event name="session">
+      <description summary="the session state changed">
+        The session is idle when the user's seat had no input, from a device
+        or injected, for 120 seconds and no idle inhibitor or screen saver
+        hold is in force, such as for a playing video. Any input makes it
+        active again. Locked comes before idle.
+      </description>
       <arg name="state" type="uint" enum="session_state"/>
     </event>
 
@@ -139,6 +164,14 @@
         identity of a key. text counts printable keys, edit Backspace and
         Delete, nav arrows and paging, chords modifier combinations. Text
         counts are zero while the window is sensitive.
+
+        The compositor counts no input while the session is locked.
+
+        From version 3 these are the counts of the user's own devices only.
+        Input from crownos_input_injector_v1 goes to injected_activity. A
+        client of version 2 or lower gets the injected counts as a second
+        input_activity event for the same interval, because the two counts
+        were added together before.
       </description>
       <arg name="window" type="object" interface="crownos_context_window_v1" allow-null="true"/>
       <arg name="interval_ms" type="uint"/>
@@ -156,6 +189,16 @@
       <description summary="a selection changed">
         Which selection, the window whose client set it, its mime types
         joined by commas and a size hint in bytes. Never the content.
+
+        The window is the window with keyboard focus when the selection
+        changed. A client can set the clipboard or the primary selection
+        only while it has keyboard focus, so this is the window of the
+        source. A clipboard manager can set a selection over a data control
+        protocol at any time; the window is then not the source. The size
+        hint is 0 when the compositor does not know the size.
+
+        The secret flag is set when the source offers the mime type
+        x-kde-passwordManagerHint.
       </description>
       <arg name="kind" type="uint" enum="selection_kind"/>
       <arg name="window" type="object" interface="crownos_context_window_v1" allow-null="true"/>
@@ -181,11 +224,15 @@
         process, sandbox, placement, state, content_type, sensitivity, done
         and closed events, and the focus, session, input_activity, paused
         and done events of the manager. It gets no title events and no
-        selection events.
+        selection events. From version 3 it also gets the interaction events,
+        except those of kind clipboard_set and clipboard_pasted, and the
+        injected_activity and task events.
 
-        Text adds the title events and the selection events. Text and raw
-        apply only together with metadata: without metadata a client gets
-        no window objects, so text and raw give it nothing.
+        Text adds the title events and the selection events, and from
+        version 3 the interaction events of kind clipboard_set and
+        clipboard_pasted. Text and raw apply only together with metadata:
+        without metadata a client gets no window objects, so text and raw
+        give it nothing.
 
         A client without metadata gets only the scope, paused and revoked
         events. With pause it can still pause observation for all clients.
@@ -234,9 +281,120 @@
       </description>
       <arg name="reason" type="uint" enum="revoke_reason"/>
     </event>
+
+    <!-- Version 3 additions -->
+
+    <enum name="interaction_kind" since="3">
+      <description summary="what was done">
+        The detail of each kind is given here. A detail is never typed text
+        and never the name of a key. While a sensitive window has focus, the
+        detail is empty.
+      </description>
+      <entry name="workspace_switched" value="0" summary="the active workspace of an output changed; detail is the switch method"/>
+      <entry name="window_switched" value="1" summary="an explicit switch to a window; detail is the switch method"/>
+      <entry name="keybind_action" value="2" summary="a bound chord or gesture ran an action; detail is the action name"/>
+      <entry name="overview_opened" value="3" summary="detail is the switch method"/>
+      <entry name="launcher_opened" value="4" summary="the launcher took the keyboard; detail is empty"/>
+      <entry name="dock_activated" value="5" summary="an app icon of the dock was activated; detail is the app_id"/>
+      <entry name="window_moved_to_workspace" value="6" summary="detail is the switch method"/>
+      <entry name="window_closed" value="7" summary="a window went away; detail is the close method"/>
+      <entry name="clipboard_set" value="8" summary="the clipboard changed; detail is the mime class"/>
+      <entry name="clipboard_pasted" value="9" summary="a client read the clipboard; detail is the mime class"/>
+      <entry name="focus_changed" value="10" summary="sent just before focus; detail is the switch method"/>
+    </enum>
+
+    <enum name="interaction_origin" since="3">
+      <description summary="who did it">
+        As far as the compositor can tell. The dock, the launcher,
+        xdg-activation and a client that sets the clipboard act on input of
+        the user's seat, so their interactions get the origin of the last
+        input of that seat: user, or injector when that input was injected.
+      </description>
+      <entry name="user" value="0" summary="the user's own input devices"/>
+      <entry name="agent" value="1" summary="an agent seat of crownos_agent_cursor_v1"/>
+      <entry name="injector" value="2" summary="input from crownos_input_injector_v1"/>
+      <entry name="window_control" value="3" summary="a request of crownos_window_control_v1"/>
+      <entry name="client" value="4" summary="a client request, or a change that a client caused, such as a new window"/>
+    </enum>
+
+    <enum name="task_state" since="3">
+      <entry name="started" value="0"/>
+      <entry name="finished" value="1"/>
+      <entry name="taken_over" value="2" summary="the user took control of the agent workspace"/>
+    </enum>
+
+    <event name="interaction" since="3">
+      <description summary="something was done through the compositor">
+        The kind says what, the detail says how and the origin says who.
+        The compositor sends this event only to a client with the metadata
+        scope. The kinds clipboard_set and clipboard_pasted also need the
+        text scope.
+
+        A switch method is one of: alt_tab, click, hover, keybind (a bound
+        chord or gesture), gesture (a touchpad swipe that the compositor
+        follows itself, for the overview or between workspaces), overview,
+        dock, activation (xdg-activation), window_control (a
+        crownos_window_control_v1 request), or empty when the compositor
+        does not know, for example when a window maps or closes and focus
+        moves to the next window.
+
+        An action name is the name of the action in the keybind settings,
+        such as close-window or workspace. For spawn it is spawn followed by
+        a space and the file name of the program, without its directory and
+        without its arguments.
+
+        A close method is keybind, decoration (the close control of a frame
+        the compositor draws), window_control, or client when the client
+        closed its window without a request from the compositor.
+
+        A mime class is one of text, image, files or other. It is empty for
+        a selection with the secret flag.
+
+        The current compositor cannot see a paste from one client to another
+        and does not send clipboard_pasted yet.
+      </description>
+      <arg name="kind" type="uint" enum="interaction_kind"/>
+      <arg name="detail" type="string"/>
+      <arg name="origin" type="uint" enum="interaction_origin"/>
+    </event>
+
+    <event name="injected_activity" since="3">
+      <description summary="how much injected input did in the focused window">
+        The same counts as input_activity, for the input from
+        crownos_input_injector_v1 over the last interval. Sent only when
+        non-zero, and only to a client with the metadata scope. The same
+        rules apply: never the identity of a key, text counts zero while
+        the window is sensitive, and nothing is counted while the session
+        is locked.
+      </description>
+      <arg name="window" type="object" interface="crownos_context_window_v1" allow-null="true"/>
+      <arg name="interval_ms" type="uint"/>
+      <arg name="text" type="uint"/>
+      <arg name="edit" type="uint"/>
+      <arg name="nav" type="uint"/>
+      <arg name="chords" type="uint"/>
+      <arg name="clicks" type="uint"/>
+      <arg name="scroll_ticks" type="uint"/>
+      <arg name="pointer_travel" type="uint" summary="logical pixels, bucketed to hundreds"/>
+      <arg name="flags" type="uint" enum="activity_flags"/>
+    </event>
+
+    <event name="task" since="3">
+      <description summary="an agent task started or ended">
+        The agent name and the task tag that the agent gave when it began
+        the task on the agent workspace. Sent only to a client with the
+        metadata scope.
+
+        The current compositor has no agent tasks and does not send this
+        event yet.
+      </description>
+      <arg name="agent" type="string"/>
+      <arg name="tag" type="string"/>
+      <arg name="state" type="uint" enum="task_state"/>
+    </event>
   </interface>
 
-  <interface name="crownos_context_window_v1" version="2">
+  <interface name="crownos_context_window_v1" version="3">
     <description summary="one toplevel, for the context engine">
       Property events are followed by done; closed is last.
     </description>
