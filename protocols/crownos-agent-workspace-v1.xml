@@ -43,7 +43,7 @@
     only be done by creating a new major version of the extension.
   </description>
 
-  <interface name="crownos_agent_workspace_manager_v1" version="1">
+  <interface name="crownos_agent_workspace_manager_v1" version="2">
     <description summary="factory for agent workspaces"/>
 
     <enum name="error">
@@ -74,7 +74,7 @@
     </request>
   </interface>
 
-  <interface name="crownos_agent_workspace_v1" version="1">
+  <interface name="crownos_agent_workspace_v1" version="2">
     <description summary="one agent's workspace">
       The workspace is a screen of its own with the size and scale of the
       user's monitor. A program started with the environment variable
@@ -160,6 +160,19 @@
         The object is inert and the client should destroy it.
       </description>
     </event>
+
+    <request name="highlight" since="2">
+      <description summary="briefly outline a control without input">
+        Use logical coordinates relative to the window content. The compositor
+        clips the mark and draws it only on the focused visible user window.
+        A zero width or height clears the mark. This never moves or focuses a window.
+      </description>
+      <arg name="window" type="string"/>
+      <arg name="x" type="int"/>
+      <arg name="y" type="int"/>
+      <arg name="width" type="int"/>
+      <arg name="height" type="int"/>
+    </request>
   </interface>
 
   <interface name="crownos_agent_workspace_control_v1" version="1">
