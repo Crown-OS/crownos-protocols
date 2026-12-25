@@ -4,6 +4,14 @@
 //! has to exist alongside the generated code and be in scope for it, which is
 //! not something a plain function can express.
 
+/// Makes the XML an input that rustc reports. The scanner reads the file without
+/// telling the compiler, so sccache would return the bindings of an older XML.
+macro_rules! track_xml {
+    ($path:expr) => {
+        const _: &[u8] = include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/", $path));
+    };
+}
+
 macro_rules! crownos_protocol {
     // A protocol whose XML names xdg-shell interfaces, such as xdg_toplevel.
     ($path:expr, xdg_shell) => {
@@ -17,6 +25,8 @@ macro_rules! crownos_protocol {
             #![allow(dead_code, non_camel_case_types, unused_unsafe, unused_variables)]
             #![allow(non_upper_case_globals, non_snake_case, unused_imports)]
             #![allow(missing_docs, clippy::all)]
+
+            track_xml!($path);
 
             #[cfg(feature = "client")]
             pub mod client {
@@ -64,6 +74,8 @@ macro_rules! crownos_protocol {
             #![allow(dead_code, non_camel_case_types, unused_unsafe, unused_variables)]
             #![allow(non_upper_case_globals, non_snake_case, unused_imports)]
             #![allow(missing_docs, clippy::all)]
+
+            track_xml!($path);
 
             #[cfg(feature = "client")]
             pub mod client {
